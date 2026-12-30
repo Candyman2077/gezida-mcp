@@ -199,6 +199,7 @@ chmod 600 ~/.config/gezida-mcp/config.json
 
 - `GEZIDA_TOKEN`：直接提供 token。
 - `GEZIDA_BROWSER`：登录时使用的 Chrome/Chromium/Edge 可执行文件路径。
+- `GEZIDA_BROWSER_LIBS`：Linux 下浏览器需要的动态库目录，会拼入 `LD_LIBRARY_PATH`（使用 Playwright 自带 Chromium 时会自动尝试 `~/.local/share/pw-deps/root/usr/lib/x86_64-linux-gnu`）。
 - `GEZIDA_BASE_URL`：覆盖主 API 基地址（默认 `https://pm.gocheck.cn/pm-gezida`）。
 - `GEZIDA_DATA_BASE_URL`：覆盖大数据查询基地址（默认 `https://data.gocheck.cn/pm-gezida`）。
 - `GEZIDA_DOWNLOAD_DIR`：覆盖附件下载目录。
@@ -221,6 +222,10 @@ Windows 可在 PowerShell 中先执行：
 $env:GEZIDA_BROWSER="C:\Program Files\Google\Chrome\Application\chrome.exe"
 npx -y gezida-mcp login
 ```
+
+**浏览器启动失败 / 提示缺少 `libnspr4.so` 等共享库**
+
+优先安装系统 Chrome/Chromium/Edge，或用 `GEZIDA_BROWSER` 指向可用浏览器。如果使用 Playwright 自带 Chromium，可运行 `npx playwright install-deps chromium` 安装系统依赖，或设置 `GEZIDA_BROWSER_LIBS` 指向所需动态库目录；程序会自动尝试 `~/.local/share/pw-deps/root/usr/lib/x86_64-linux-gnu`。
 
 **提示 token 已失效或登录已过期**
 

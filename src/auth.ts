@@ -9,20 +9,32 @@ const LOGIN_URL = "https://co.gocheck.cn/";
 const DEBUG_PORT = Number(process.env.GEZIDA_BROWSER_PORT || 9222);
 const PROFILE_DIR = path.join(os.homedir(), ".config", "gezida-mcp", "browser-profile");
 
+type BrowserInfo = { executable: string; source: "env" | "system" | "playwright" };
+
 export async function interactiveLogin(): Promise<void> {
-  const executable = process.env.GEZIDA_BROWSER || findBrowser();
-  if (!executable) throw new Error("找不到 Chromium/Chrome。请设置 GEZIDA_BROWSER=/浏览器可执行文件路径。");
+  const browserInfo = process.env.GEZIDA_BROWSER
+    ? { executable: process.env.GEZIDA_BROWSER, source: "env" as const }
+    : findBrowser();
+  if (!browserInfo) {
+    throw new Error("找不到 Chrome/Chromium/Edge。请安装系统浏览器，或设置 GEZIDA_BROWSER=/浏览器可执行文件路径。");
+  }
   await mkdir(PROFILE_DIR, { recursive: true, mode: 0o700 });
-  const browser = spawn(executable, [
+  const browser = spawn(browserInfo.executable, [
     `--remote-debugging-port=${DEBUG_PORT}`,
     `--user-data-dir=${PROFILE_DIR}`,
     "--no-first-run",
     "--no-default-browser-check",
     LOGIN_URL
-  ], { stdio: ["ignore", "ignore", "ignore"] });
+  ], { stdio: ["ignore", "ignore", "pipe"], env: buildBrowserEnv(browserInfo) });
+  let stderr = "";
+  let spawnError = "";
+  browser.stderr?.on("data", (chunk: Buffer | string) => {
+    stderr = (stderr + String(chunk)).slice(-4000);
+  });
+  browser.once("error", (error) => { spawnError = error.message; });
   try {
     console.log("已打开格子达登录窗口。请在窗口中选择学校，使用账号密码或微信扫码登录，并完成验证码。程序会等待登录成功。\n");
-    const token = await waitForToken(browser);
+    const token = await waitForToken(browser, () => spawnError || stderr);
     await writeConfig({ token, downloadDir: DEFAULT_DOWNLOAD_DIR });
     console.log(`登录成功，token 已保存到 ${DEFAULT_CONFIG_PATH}。密码不会保存。`);
   } finally {
@@ -30,12 +42,15 @@ export async function interactiveLogin(): Promise<void> {
   }
 }
 
-async function waitForToken(browser: ChildProcess): Promise<string> {
+async function waitForToken(browser: ChildProcess, getDiagnostics: () => string): Promise<string> {
   const deadline = Date.now() + 10 * 60 * 1000;
   let candidate = "";
   let candidateSince = 0;
   while (Date.now() < deadline) {
-    if (browser.exitCode !== null) throw new Error("登录浏览器提前退出，请重新运行 gezida-mcp login。");
+    if (browser.exitCode !== null) {
+      const detail = summarizeBrowserError(getDiagnostics());
+      throw new Error(`登录浏览器提前退出${detail ? `：${detail}` : ""}\n请检查浏览器是否可用，或设置 GEZIDA_BROWSER 指向系统 Chrome/Chromium/Edge 的可执行文件。`);
+    }
     try {
       const pages = await jsonRequest(`http://127.0.0.1:${DEBUG_PORT}/json/list`);
       for (const page of pages as Array<{ type?: string; webSocketDebuggerUrl?: string }>) {
@@ -98,9 +113,32 @@ async function jsonRequest(url: string): Promise<unknown> {
   return response.json();
 }
 function sleep(ms: number): Promise<void> { return new Promise((resolve) => setTimeout(resolve, ms)); }
-function findBrowser(): string | null {
+export function summarizeBrowserError(raw: string): string {
+  const lines = raw.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+  const relevant = lines.filter((line) => /error|lib|shared|librar|cannot|failed|denied|missing|not found/i.test(line));
+  const picked = (relevant.length ? relevant : lines).slice(-3).join(" | ");
+  const hint = /error while loading shared libraries|libnspr4|libnss3/i.test(raw)
+    ? "（浏览器缺少系统依赖库；可运行 npx playwright install-deps chromium，或设置 GEZIDA_BROWSER 指向系统 Chrome/Chromium/Edge）"
+    : "";
+  return `${picked.slice(0, 500)}${hint}`;
+}
+
+function buildBrowserEnv(info: BrowserInfo): NodeJS.ProcessEnv {
+  const env = { ...process.env };
+  if (process.platform !== "linux") return env;
+  const libDirs = (info.source === "playwright" || info.source === "env")
+    ? [
+        process.env.GEZIDA_BROWSER_LIBS,
+        path.join(os.homedir(), ".local/share/pw-deps/root/usr/lib/x86_64-linux-gnu"),
+        path.join(os.homedir(), ".local/share/pw-deps/root/usr/lib/aarch64-linux-gnu")
+      ].filter((dir): dir is string => typeof dir === "string" && dir.length > 0 && existsSync(dir))
+    : [];
+  if (libDirs.length) env.LD_LIBRARY_PATH = [...libDirs, env.LD_LIBRARY_PATH].filter(Boolean).join(":");
+  return env;
+}
+
+function findBrowser(): BrowserInfo | null {
   const binaries = [
-    process.env.GEZIDA_BROWSER,
     "/usr/bin/google-chrome",
     "/usr/bin/google-chrome-stable",
     "/usr/bin/chromium",
@@ -121,7 +159,7 @@ function findBrowser(): string | null {
       );
     }
   }
-  for (const candidate of binaries) if (candidate && existsSync(candidate)) return candidate;
+  for (const candidate of binaries) if (candidate && existsSync(candidate)) return { executable: candidate, source: "system" };
 
   // Linux 上常见的 Playwright 自带 Chromium（~/.cache/ms-playwright/chromium-*/chrome-linux*/chrome）
   try {
@@ -129,7 +167,7 @@ function findBrowser(): string | null {
     for (const entry of readdirSync(cacheDir).filter((name) => name.startsWith("chromium-")).sort().reverse()) {
       for (const sub of ["chrome-linux64/chrome", "chrome-linux/chrome"]) {
         const candidate = path.join(cacheDir, entry, sub);
-        if (existsSync(candidate)) return candidate;
+        if (existsSync(candidate)) return { executable: candidate, source: "playwright" };
       }
     }
   } catch { /* 目录不存在或无权限 */ }

@@ -17,7 +17,8 @@ function printHelp(): void {
 
 环境变量：
   GEZIDA_TOKEN               直接提供 token（优先于配置文件）
-  GEZIDA_BROWSER             登录时使用的 Chrome/Chromium 可执行文件路径
+  GEZIDA_BROWSER             登录时使用的 Chrome/Chromium/Edge 可执行文件路径
+  GEZIDA_BROWSER_LIBS        Linux 下补充浏览器需要的动态库目录（拼入 LD_LIBRARY_PATH）
   GEZIDA_BASE_URL            覆盖主 API 基地址
   GEZIDA_DATA_BASE_URL       覆盖大数据查询 API 基地址
   GEZIDA_DOWNLOAD_DIR        覆盖附件下载目录`);

@@ -17,6 +17,7 @@
 | 8 | 中 | 登录后需要重启 MCP，README 中已说明但体验差 | 同 #1 | 已修复并同步文档 |
 | 9 | 信息 | 前端权限接口 `GET /sys/permission/getUserPermissionByToken?token=...` 会把 token 放在 URL 查询串 | 外部系统实现 | MCP 不调用该接口；日志与调试输出不得打印完整 URL 查询串或 token |
 | 10 | 低 | `gezida_whoami` 输出包含大量空字段/内部字段（`shiroCacheKey` 等） | `compact` 直接展开全部字段 | 待优化：过滤空值和敏感内部字段（后续迭代） |
+| 11 | 高 | `login` 在无系统 Chrome/Chromium 的环境下回退到 Playwright 自带 Chromium 后立即退出，只提示“浏览器提前退出” | 回退到 Playwright Chromium 时未注入 Playwright 依赖库的 `LD_LIBRARY_PATH`（本机为 `~/.local/share/pw-deps/root/usr/lib/x86_64-linux-gnu`，缺 `libnspr4.so`）；且 `spawn` 使用 `stdio: "ignore"` 丢弃了浏览器 stderr，真实错误被掩盖 | 已修复：回退到 Playwright/自定义浏览器时自动补充 `GEZIDA_BROWSER_LIBS` 或 `~/.local/share/pw-deps/...` 运行库路径；捕获 stderr 并在提前退出时输出真实原因和解决提示（安装 Playwright 依赖或设置 `GEZIDA_BROWSER`） |
 
 ## 已确认的真实接口事实
 

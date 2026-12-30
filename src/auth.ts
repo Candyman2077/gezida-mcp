@@ -1,6 +1,6 @@
 import { spawn, type ChildProcess } from "node:child_process";
 import { mkdir } from "node:fs/promises";
-import { existsSync } from "node:fs";
+import { existsSync, readdirSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { DEFAULT_CONFIG_PATH, DEFAULT_DOWNLOAD_DIR, writeConfig } from "./config.js";
@@ -99,10 +99,39 @@ async function jsonRequest(url: string): Promise<unknown> {
 }
 function sleep(ms: number): Promise<void> { return new Promise((resolve) => setTimeout(resolve, ms)); }
 function findBrowser(): string | null {
-  const candidates = [
-    "/home/candyman/.cache/ms-playwright/chromium-1254/chrome-linux64/chrome",
-    "/home/candyman/.cache/ms-playwright/chromium-1248/chrome-linux64/chrome",
-    "/usr/bin/google-chrome", "/usr/bin/chromium", "/usr/bin/chromium-browser"
+  const binaries = [
+    process.env.GEZIDA_BROWSER,
+    "/usr/bin/google-chrome",
+    "/usr/bin/google-chrome-stable",
+    "/usr/bin/chromium",
+    "/usr/bin/chromium-browser",
+    "/usr/bin/microsoft-edge",
+    "/snap/bin/chromium",
+    "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+    "/Applications/Chromium.app/Contents/MacOS/Chromium",
+    "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge"
   ];
-  return candidates.find((candidate) => existsSync(candidate)) || null;
+  if (process.platform === "win32") {
+    const roots = [process.env.PROGRAMFILES, process.env["PROGRAMFILES(X86)"], process.env.LOCALAPPDATA].filter((item): item is string => Boolean(item));
+    for (const root of roots) {
+      binaries.push(
+        path.join(root, "Google", "Chrome", "Application", "chrome.exe"),
+        path.join(root, "Chromium", "Application", "chrome.exe"),
+        path.join(root, "Microsoft", "Edge", "Application", "msedge.exe")
+      );
+    }
+  }
+  for (const candidate of binaries) if (candidate && existsSync(candidate)) return candidate;
+
+  // Linux 上常见的 Playwright 自带 Chromium（~/.cache/ms-playwright/chromium-*/chrome-linux*/chrome）
+  try {
+    const cacheDir = process.env.PLAYWRIGHT_BROWSERS_PATH || path.join(os.homedir(), ".cache", "ms-playwright");
+    for (const entry of readdirSync(cacheDir).filter((name) => name.startsWith("chromium-")).sort().reverse()) {
+      for (const sub of ["chrome-linux64/chrome", "chrome-linux/chrome"]) {
+        const candidate = path.join(cacheDir, entry, sub);
+        if (existsSync(candidate)) return candidate;
+      }
+    }
+  } catch { /* 目录不存在或无权限 */ }
+  return null;
 }

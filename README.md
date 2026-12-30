@@ -106,38 +106,35 @@ OpenCode（`opencode.jsonc` 的 `mcp` 字段）：
 如果你要把这个 MCP 推荐给别人，可以让对方把下面这段直接发给自己的 AI 助手（也可以使用 [`docs/AI-PROMPT.md`](https://github.com/Candyman2077/gezida-mcp/blob/main/docs/AI-PROMPT.md)）：
 
 ```text
-请帮我安装并接入格子达 MCP（npm 包名 gezida-mcp）。
+请帮我安装并使用格子达 MCP（gezida-mcp）。
 
-要求：
-1. 先检查本机是否有 Node.js 20+；没有就告诉我怎么安装。
-2. 运行 npx -y gezida-mcp login，打开浏览器窗口让我完成格子达登录（选学校、账号密码或微信扫码、验证码/统一认证）。如果提示找不到浏览器，告诉我需要设置 GEZIDA_BROWSER 指向本机 Chrome/Chromium/Edge 的可执行文件。
-3. 运行 npx -y gezida-mcp check，确认输出“已登录为 姓名（学号）”。不要打印、上传或提交 token 和 ~/.config/gezida-mcp/config.json。
-4. 在我的 MCP 客户端配置里添加本地 stdio MCP：
-   通用客户端：
-   {
-     "mcpServers": {
-       "gezida": {
-         "command": "npx",
-         "args": ["-y", "gezida-mcp"]
-       }
-     }
-   }
-   如果我用的是 OpenCode，请把下面内容加到 opencode.jsonc 的 mcp 字段：
-   {
-     "mcp": {
-       "gezida": {
-         "type": "local",
-         "enabled": true,
-         "command": ["npx", "-y", "gezida-mcp"]
-       }
-     }
-   }
-5. 重启/刷新客户端后，调用 gezida_whoami 验证能返回我的格子达姓名和学号。
+先运行：
+npx -y gezida-mcp login
 
-说明：
-- 这个 MCP 是只读的，只能查毕设流程、待办、选题、已提交材料、提交详情、老师批注和附件下载，不能提交、审批或修改任何内容。
-- 如果之后提示 token 失效，重新运行 npx -y gezida-mcp login 即可，不需要重启 MCP。
-- 不要把保存下来的 token 再拿去走格子达网页的“选角色”流程，否则旧 token 会失效。
+然后把下面配置加入我的 MCP 客户端（OpenCode 请使用 mcp 字段）：
+{
+  "mcpServers": {
+    "gezida": {
+      "command": "npx",
+      "args": ["-y", "gezida-mcp"]
+    }
+  }
+}
+
+重启客户端后调用 gezida_whoami 验证。该 MCP 为只读工具；如提示 token 失效，重新运行 login 即可。
+```
+
+OpenCode 用户可把配置替换为：
+
+```json
+{
+  "mcp": {
+    "gezida": {
+      "type": "local",
+      "command": ["npx", "-y", "gezida-mcp"]
+    }
+  }
+}
 ```
 
 安好后可以继续对它说：

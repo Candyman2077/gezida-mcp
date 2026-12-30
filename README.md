@@ -1,31 +1,41 @@
 # gezida-mcp
 
+[![npm version](https://img.shields.io/npm/v/gezida-mcp)](https://www.npmjs.com/package/gezida-mcp)
+
 格子达毕业论文/设计管理系统的本地只读 MCP。它通过 `X-Access-Token` 调用格子达接口，只读取当前用户的毕设流程、待办、选题、已提交材料、提交详情、老师批注，并把附件下载到受控的本地目录。
 
 所有工具只读，不提供提交、审批、修改、删除、上传等写操作。
 
 ## 快速开始（通过 npm / npx，推荐）
 
-需要 Node.js 20+，以及本机安装的 Chrome/Chromium（用于首次人工登录）。
+已发布到 npm：[gezida-mcp](https://www.npmjs.com/package/gezida-mcp)。需要 Node.js 20+，以及本机安装的 Chrome/Chromium（用于首次人工登录）。
+
+也可以全局安装后直接使用 `gezida-mcp` 命令：
+
+```bash
+npm install -g gezida-mcp
+gezida-mcp login
+gezida-mcp check
+```
 
 ### 1. 登录一次
 
 ```bash
-npx gezida-mcp login
+npx -y gezida-mcp login
 ```
 
-也可以写成 `npx gezida-mcp --login`。命令会打开一个专用浏览器窗口，由你完成选学校、账号密码或微信扫码、验证码/统一认证；登录成功后程序自动把 token 写入 `~/.config/gezida-mcp/config.json`，不会保存密码。
+也可以写成 `npx -y gezida-mcp --login`。命令会打开一个专用浏览器窗口，由你完成选学校、账号密码或微信扫码、验证码/统一认证；登录成功后程序自动把 token 写入 `~/.config/gezida-mcp/config.json`，不会保存密码。
 
 如果找不到浏览器，可以指定路径：
 
 ```bash
-GEZIDA_BROWSER=/path/to/chrome npx gezida-mcp login
+GEZIDA_BROWSER=/path/to/chrome npx -y gezida-mcp login
 ```
 
 ### 2. 检查登录态
 
 ```bash
-npx gezida-mcp check
+npx -y gezida-mcp check
 ```
 
 只输出姓名/学号，不输出 token。看到 `已登录为 姓名（学号）` 即成功。
@@ -59,7 +69,7 @@ OpenCode（`opencode.jsonc` 的 `mcp` 字段）：
 }
 ```
 
-重启/刷新客户端后即可使用。后续如果提示 token 失效，重新运行一次 `npx gezida-mcp login` 即可，无需重启 MCP。
+重启/刷新客户端后即可使用。后续如果提示 token 失效，重新运行一次 `npx -y gezida-mcp login` 即可，无需重启 MCP。
 
 > 注意：登录后不要拿配置里的 token 再走格子达网页 `/login/SelectRole` 选角色流程，前端调用 `user/selectRoleAndOrg` 会轮换 token 使旧 token 失效。
 

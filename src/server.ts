@@ -9,18 +9,42 @@ import { loadConfig } from "./config.js";
 const page = z.object({ pageNo: z.number().int().min(1).max(100_000).default(1), pageSize: z.number().int().min(1).max(100).default(20) });
 const id = z.string().trim().min(1).max(200);
 
-const DEFAULT_DOCUMENT_TYPES: Array<{ code: string; label: string }> = [
-  { code: "task_book", label: "任务书" },
-  { code: "open_report", label: "开题报告" },
-  { code: "literature", label: "文献综述" },
-  { code: "foreign_translation", label: "外文译文" },
-  { code: "middle_check", label: "中期检查" },
-  { code: "before_draft", label: "答辩前定稿" },
-  { code: "papers_review", label: "答辩前论文" },
-  { code: "final_papers", label: "答辩后终稿" },
-  { code: "defense_student", label: "论文答辩" },
-  { code: "defense_audit", label: "答辩资格审批" }
+const DOCUMENT_TYPES: Array<{ code: string; label: string; aliases: string[] }> = [
+  { code: "ASSIGNMENT_BOOK", label: "任务书", aliases: ["task_book", "assignment_book"] },
+  { code: "THESIS_PROPOSAL", label: "开题报告", aliases: ["open_report", "thesis_proposal"] },
+  { code: "LITERATURE_REVIEW", label: "文献综述", aliases: ["literature", "literature_review"] },
+  { code: "FOREIGN_BOOK", label: "外文译文", aliases: ["foreign_translation", "foreign_book"] },
+  { code: "MIDTERM_INSPECTION", label: "中期检查", aliases: ["middle_check", "midterm_inspection"] },
+  { code: "ARCHIVE_FORM", label: "其它文档", aliases: ["archive_form"] },
+  { code: "GUIDE_RECORD", label: "过程指导记录", aliases: ["guide_record"] }
 ];
+
+const AUDIT_STATUS_LABELS: Record<number, string> = { 0: "待提交", 1: "审批中", 2: "审批通过", 3: "审批不通过" };
+
+function resolveDocumentType(input?: string): { code: string; label: string; aliases: string[] } {
+  if (!input) throw new GezidaError(`documentType 必填。可用值：${DOCUMENT_TYPES.map((item) => item.code).join("、")}`);
+  const normalized = input.trim();
+  const found = DOCUMENT_TYPES.find((item) => item.code === normalized.toUpperCase() || item.aliases.includes(normalized.toLowerCase()));
+  if (!found) throw new GezidaError(`不支持的 documentType：${input}。可用值：${DOCUMENT_TYPES.map((item) => item.code).join("、")}`);
+  return found;
+}
+
+function summarizeDocument(documentType: { code: string; label: string }, value: unknown): string {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return compact(value, 4000);
+  const doc = value as Record<string, unknown>;
+  if (!doc.id) return `- **${documentType.label}（${documentType.code}）**：未提交`;
+  const status = typeof doc.auditStatus === "number" ? `${doc.auditStatus}（${AUDIT_STATUS_LABELS[doc.auditStatus] || "未知"}）` : "-";
+  const lines = [
+    `- **文档ID**：${String(doc.id)}`,
+    `- **模板**：${String(doc.templateName ?? "-")}`,
+    `- **审核状态**：${status}`,
+    `- **创建时间**：${String(doc.createTime ?? "-")}`,
+    `- **更新时间**：${String(doc.updateTime ?? "-")}`,
+    `- **通过时间**：${String(doc.passTime ?? "-")}`
+  ];
+  if (doc.hasAttachment) lines.push(`- **附件**：${String(doc.attachmentName ?? "有")}`);
+  return lines.join("\n");
+}
 
 export function createServer(client: GezidaClient): McpServer {
   const server = new McpServer({ name: "gezida-mcp", version: "0.1.0" });
@@ -43,34 +67,19 @@ export function createServer(client: GezidaClient): McpServer {
     return `${title("我的毕设工作台")}\n${part(process, "流程")}\n${part(tasks, "待办")}\n${part(waitNum, "待办数量")}`;
   }));
 
-  server.tool("gezida_submissions", "列出我已提交的材料，可按环节(documentType)筛选。不传 documentType 时按常见环节逐项查询汇总。", {
-    pageNo: page.shape.pageNo, pageSize: page.shape.pageSize,
-    documentType: z.string().trim().max(100).optional(),
-    templateId: z.string().trim().max(200).optional(),
-    processId: z.string().trim().max(200).optional(),
-    processName: z.string().trim().max(200).optional()
+  server.tool("gezida_submissions", "列出我已提交的材料，可按环节(documentType)筛选。支持 ASSIGNMENT_BOOK/THESIS_PROPOSAL/LITERATURE_REVIEW/FOREIGN_BOOK/MIDTERM_INSPECTION/ARCHIVE_FORM/GUIDE_RECORD 或中文别名；不传时逐项查询汇总。", {
+    documentType: z.string().trim().max(100).optional()
   }, (args) => run(async () => {
     if (args.documentType) {
-      const params = {
-        documentType: args.documentType,
-        templateId: args.templateId,
-        pageNo: args.pageNo,
-        pageSize: args.pageSize,
-        processId: args.processId,
-        processName: args.processName
-      };
-      const result = await client.request("/process/processDocument/querySubmitted", "POST", params);
-      return `${title("我的提交")}\n${compact(result)}`;
+      const type = resolveDocumentType(args.documentType);
+      const result = await client.request("/process/processDocument/getDocumentByUser", "POST", { documentType: type.code });
+      return `${title(`我的提交：${type.label}`)}\n### ${type.label}（${type.code}）\n${summarizeDocument(type, result)}`;
     }
     const sections: string[] = [];
-    for (const type of DEFAULT_DOCUMENT_TYPES) {
+    for (const type of DOCUMENT_TYPES) {
       try {
-        const result = await client.request("/process/processDocument/querySubmitted", "POST", {
-          documentType: type.code,
-          pageNo: args.pageNo,
-          pageSize: args.pageSize
-        });
-        sections.push(`### ${type.label}（${type.code}）\n${compact(result, 4000)}`);
+        const result = await client.request("/process/processDocument/getDocumentByUser", "POST", { documentType: type.code });
+        sections.push(`### ${type.label}（${type.code}）\n${summarizeDocument(type, result)}`);
       } catch (error) {
         sections.push(`### ${type.label}（${type.code}）\n- 查询失败：${error instanceof Error ? error.message : "未知错误"}`);
       }
@@ -78,16 +87,23 @@ export function createServer(client: GezidaClient): McpServer {
     return `${title("我的提交")}\n${sections.join("\n\n")}`;
   }));
 
-  server.tool("gezida_submission_detail", "查看一条提交的详情、提交历史和老师批注。", {
-    documentId: id, processId: z.string().trim().max(200).optional(), documentType: z.string().trim().max(100).optional()
+  server.tool("gezida_submission_detail", "查看一条提交的详情、提交历史和老师批注。需要 documentType（如 THESIS_PROPOSAL）和 businessId（或 documentId，来自 gezida_submissions 返回的文档ID）。", {
+    documentType: z.string().trim().max(100),
+    businessId: z.string().trim().max(200).optional(),
+    documentId: z.string().trim().max(200).optional()
   }, (args) => run(async () => {
-    const params = { documentId: args.documentId, processId: args.processId, documentType: args.documentType };
-    const [detail, history, postils] = await Promise.all([
+    const businessId = args.businessId || args.documentId;
+    if (!businessId) throw new GezidaError("businessId 或 documentId 至少提供一个");
+    const type = resolveDocumentType(args.documentType);
+    const params = { documentType: type.code, businessId };
+    const [detail, history, postils] = await Promise.allSettled([
       client.request("/process/processDocument/getDocumentDetail", "GET", params),
       client.request("/process/processDocument/querySubmitHistory", "POST", params),
       client.request("/process/processDocument/queryPostilList", "GET", params)
     ]);
-    return `${title("提交详情")}\n### 基本信息\n${compact(detail)}\n### 提交历史\n${compact(history)}\n### 老师批注\n${compact(postils)}`;
+    const part = (result: PromiseSettledResult<unknown>, heading: string, limit = 8000) =>
+      result.status === "fulfilled" ? `### ${heading}\n${compact(result.value, limit)}` : `### ${heading}\n- 查询失败：${result.reason instanceof Error ? result.reason.message : String(result.reason)}`;
+    return `${title(`提交详情：${type.label}`)}\n文档ID：${businessId}\n${part(detail, "基本信息")}\n${part(history, "提交历史")}\n${part(postils, "老师批注")}`;
   }));
 
   server.tool("gezida_topics", "查看我的选题申报和分配情况。", {}, () => run(async () => {

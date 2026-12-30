@@ -1,6 +1,6 @@
 {
   "name": "gezida-mcp",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Read-only MCP server for Gezida graduation management submissions",
   "license": "MIT",
   "type": "module",
@@ -10,7 +10,8 @@
   "files": [
     "dist",
     "README.md",
-    "LICENSE"
+    "LICENSE",
+    "docs/AI-PROMPT.md"
   ],
   "engines": {
     "node": ">=20"
